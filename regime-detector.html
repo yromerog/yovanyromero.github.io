@@ -1,0 +1,910 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Stock Regime Detector</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Segoe UI', Arial, sans-serif;
+      background: #0d1117;
+      color: #c9d1d9;
+      min-height: 100vh;
+    }
+    header {
+      background: #161b22;
+      border-bottom: 1px solid #30363d;
+      padding: 16px 32px;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+    header h1 { font-size: 1.25rem; color: #f0f6fc; }
+    header span { font-size: 0.8rem; color: #8b949e; }
+    .main { max-width: 1200px; margin: 0 auto; padding: 24px 16px 80px; }
+
+    /* Controls */
+    .controls {
+      background: #161b22;
+      border: 1px solid #30363d;
+      border-radius: 8px;
+      padding: 20px;
+      margin-bottom: 24px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px;
+      align-items: flex-end;
+    }
+    .ctrl-group { display: flex; flex-direction: column; gap: 6px; }
+    .ctrl-group label { font-size: 0.75rem; color: #8b949e; text-transform: uppercase; letter-spacing: 0.05em; }
+    .ctrl-group select,
+    .ctrl-group input {
+      background: #0d1117;
+      border: 1px solid #30363d;
+      color: #c9d1d9;
+      padding: 7px 12px;
+      border-radius: 6px;
+      font-size: 0.875rem;
+      min-width: 140px;
+    }
+    .ctrl-group select:focus,
+    .ctrl-group input:focus { outline: none; border-color: #58a6ff; }
+    button.run-btn {
+      background: #238636;
+      color: #fff;
+      border: none;
+      padding: 8px 20px;
+      border-radius: 6px;
+      font-size: 0.875rem;
+      cursor: pointer;
+      transition: background 0.2s;
+      margin-top: auto;
+    }
+    button.run-btn:hover { background: #2ea043; }
+    button.run-btn:disabled { background: #21262d; color: #8b949e; cursor: not-allowed; }
+
+    /* Status badge */
+    #status-bar {
+      font-size: 0.8rem;
+      color: #8b949e;
+      margin-bottom: 16px;
+      min-height: 18px;
+    }
+
+    /* Regime legend */
+    .regime-legend {
+      display: flex;
+      gap: 20px;
+      flex-wrap: wrap;
+      margin-bottom: 20px;
+    }
+    .regime-pill {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: #161b22;
+      border: 1px solid #30363d;
+      border-radius: 20px;
+      padding: 6px 14px;
+      font-size: 0.8rem;
+    }
+    .regime-pill .dot { width: 10px; height: 10px; border-radius: 50%; }
+
+    /* Charts grid */
+    .charts-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      margin-bottom: 20px;
+    }
+    @media (max-width: 768px) { .charts-grid { grid-template-columns: 1fr; } }
+    .chart-card {
+      background: #161b22;
+      border: 1px solid #30363d;
+      border-radius: 8px;
+      padding: 16px;
+    }
+    .chart-card h3 {
+      font-size: 0.85rem;
+      color: #8b949e;
+      margin-bottom: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+    .chart-card.full-width {
+      grid-column: 1 / -1;
+    }
+    .chart-wrap { position: relative; height: 260px; }
+    .chart-wrap-tall { position: relative; height: 320px; }
+
+    /* Regime stats cards */
+    .regime-stats {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+    @media (max-width: 600px) { .regime-stats { grid-template-columns: 1fr; } }
+    .stat-card {
+      background: #161b22;
+      border: 1px solid #30363d;
+      border-radius: 8px;
+      padding: 16px;
+    }
+    .stat-card h4 {
+      font-size: 0.8rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      margin-bottom: 10px;
+    }
+    .stat-row { display: flex; justify-content: space-between; font-size: 0.8rem; margin-bottom: 4px; }
+    .stat-row .val { color: #f0f6fc; font-weight: 600; }
+
+    /* Strategy recommendation */
+    .strategy-box {
+      background: #161b22;
+      border: 1px solid #30363d;
+      border-radius: 8px;
+      padding: 20px;
+      margin-bottom: 20px;
+    }
+    .strategy-box h3 {
+      font-size: 0.85rem;
+      color: #8b949e;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      margin-bottom: 14px;
+    }
+    .strategy-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+    }
+    @media (max-width: 600px) { .strategy-grid { grid-template-columns: 1fr; } }
+    .strategy-card {
+      border: 1px solid #30363d;
+      border-radius: 6px;
+      padding: 14px;
+      transition: border-color 0.3s;
+    }
+    .strategy-card.active { border-color: #58a6ff; }
+    .strategy-card h5 { font-size: 0.85rem; margin-bottom: 6px; }
+    .strategy-card p { font-size: 0.78rem; color: #8b949e; line-height: 1.5; }
+    .current-tag {
+      display: inline-block;
+      font-size: 0.7rem;
+      padding: 2px 8px;
+      border-radius: 10px;
+      margin-bottom: 6px;
+      background: #1f6feb;
+      color: #fff;
+    }
+
+    /* Transition matrix */
+    .matrix-wrap { overflow-x: auto; }
+    .trans-matrix {
+      border-collapse: collapse;
+      font-size: 0.78rem;
+      width: 100%;
+    }
+    .trans-matrix th, .trans-matrix td {
+      border: 1px solid #30363d;
+      padding: 7px 12px;
+      text-align: center;
+    }
+    .trans-matrix th { background: #0d1117; color: #8b949e; }
+    .trans-matrix td { color: #f0f6fc; }
+
+    .loading-msg { color: #8b949e; font-size: 0.85rem; text-align: center; padding: 40px; }
+    .error-msg { color: #f85149; font-size: 0.85rem; padding: 12px; background: #21262d; border-radius: 6px; }
+  </style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Stock Price Regime Detector</h1>
+    <span>Gaussian Mixture HMM &bull; Adaptive Strategy Engine</span>
+  </div>
+</header>
+<div class="main">
+  <div class="controls">
+    <div class="ctrl-group">
+      <label>Ticker</label>
+      <input id="ticker" type="text" value="SPY" maxlength="6" style="width:100px" />
+    </div>
+    <div class="ctrl-group">
+      <label>Period</label>
+      <select id="period">
+        <option value="1y">1 Year</option>
+        <option value="2y" selected>2 Years</option>
+        <option value="5y">5 Years</option>
+      </select>
+    </div>
+    <div class="ctrl-group">
+      <label>Regimes</label>
+      <select id="n-regimes">
+        <option value="2">2 States</option>
+        <option value="3" selected>3 States</option>
+        <option value="4">4 States</option>
+      </select>
+    </div>
+    <div class="ctrl-group">
+      <label>Feature Window</label>
+      <select id="window">
+        <option value="5">5 days</option>
+        <option value="10" selected>10 days</option>
+        <option value="20">20 days</option>
+      </select>
+    </div>
+    <button class="run-btn" id="run-btn" onclick="runAnalysis()">Detect Regimes</button>
+  </div>
+
+  <div id="status-bar"></div>
+
+  <div id="results" style="display:none">
+    <div class="regime-legend" id="regime-legend"></div>
+
+    <div class="charts-grid">
+      <div class="chart-card full-width">
+        <h3>Price &amp; Regime Timeline</h3>
+        <div class="chart-wrap-tall"><canvas id="price-chart"></canvas></div>
+      </div>
+      <div class="chart-card">
+        <h3>Return Distribution by Regime</h3>
+        <div class="chart-wrap"><canvas id="dist-chart"></canvas></div>
+      </div>
+      <div class="chart-card">
+        <h3>Volatility (Rolling 10d)</h3>
+        <div class="chart-wrap"><canvas id="vol-chart"></canvas></div>
+      </div>
+      <div class="chart-card">
+        <h3>Regime Occupancy</h3>
+        <div class="chart-wrap"><canvas id="pie-chart"></canvas></div>
+      </div>
+      <div class="chart-card">
+        <h3>Regime Transition Matrix</h3>
+        <div class="matrix-wrap" id="trans-matrix-wrap"></div>
+      </div>
+    </div>
+
+    <div class="regime-stats" id="regime-stats"></div>
+
+    <div class="strategy-box">
+      <h3>Adaptive Strategy Recommendations</h3>
+      <div class="strategy-grid" id="strategy-grid"></div>
+    </div>
+  </div>
+
+  <div id="placeholder" class="loading-msg">Enter a ticker and click "Detect Regimes" to begin.</div>
+  <div id="error-box" style="display:none" class="error-msg"></div>
+</div>
+
+<script>
+// ─── Colour palette ───────────────────────────────────────────────────────────
+const PALETTE = [
+  { name:'Trending',      color:'#3fb950', bg:'rgba(63,185,80,0.15)'  },
+  { name:'Mean-Reverting',color:'#58a6ff', bg:'rgba(88,166,255,0.15)' },
+  { name:'Volatile',      color:'#f85149', bg:'rgba(248,81,73,0.15)'  },
+  { name:'Quiet',         color:'#d2a8ff', bg:'rgba(210,168,255,0.15)'},
+];
+
+// ─── Strategy definitions ─────────────────────────────────────────────────────
+const STRATEGIES = [
+  {
+    regime: 0,
+    title: 'Trend-Following',
+    bullets: [
+      'Momentum / breakout entries',
+      'Moving-average crossovers (EMA 20/50)',
+      'Let winners run — wide trailing stop',
+      'Long bias; reduce short exposure',
+    ],
+  },
+  {
+    regime: 1,
+    title: 'Mean-Reversion',
+    bullets: [
+      'RSI extremes (oversold <30, overbought >70)',
+      'Bollinger Band fades',
+      'Tight profit targets; cut quickly',
+      'Pairs / stat-arb on correlated assets',
+    ],
+  },
+  {
+    regime: 2,
+    title: 'Volatility / Defensive',
+    bullets: [
+      'Reduce position sizing significantly',
+      'Long options straddles / strangles',
+      'Hold cash or short-duration bonds',
+      'Hedge with inverse ETFs or VIX calls',
+    ],
+  },
+  {
+    regime: 3,
+    title: 'Low-Vol Carry',
+    bullets: [
+      'Sell options premium (covered calls)',
+      'Dividend / carry strategies',
+      'Moderate leverage — low expected moves',
+      'Gradually build core positions',
+    ],
+  },
+];
+
+// ─── Simulated OHLCV data (seeded GBM + volatility clusters) ─────────────────
+function generatePrices(days, seed = 42) {
+  // Simple seeded LCG PRNG
+  let s = seed;
+  const rand = () => { s = (s * 1664525 + 1013904223) & 0xffffffff; return (s >>> 0) / 4294967296; };
+  const randn = () => {
+    let u = 0, v = 0;
+    while (!u) u = rand();
+    while (!v) v = rand();
+    return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+  };
+
+  // Regime blocks (to create realistic regime-switching behaviour)
+  const regimeSchedule = [];
+  let d = 0;
+  while (d < days) {
+    const r = Math.floor(rand() * 3);
+    const len = 20 + Math.floor(rand() * 60);
+    regimeSchedule.push({ regime: r, start: d, end: Math.min(d + len, days) });
+    d += len;
+  }
+
+  const prices = [100];
+  const trueRegimes = [];
+  const regimeParams = [
+    { mu: 0.0008, sigma: 0.010 },  // trending
+    { mu: 0.0000, sigma: 0.008 },  // mean-rev
+    { mu: -0.001, sigma: 0.022 },  // volatile
+  ];
+
+  for (let i = 1; i < days; i++) {
+    const block = regimeSchedule.find(b => i >= b.start && i < b.end) || regimeSchedule[regimeSchedule.length - 1];
+    const p = regimeParams[block.regime];
+    const ret = p.mu + p.sigma * randn();
+    prices.push(prices[i - 1] * Math.exp(ret));
+    trueRegimes.push(block.regime);
+  }
+  trueRegimes.unshift(trueRegimes[0]);
+
+  // Build dates (working days back from today)
+  const dates = [];
+  const today = new Date();
+  let count = 0;
+  for (let offset = days * 2; offset >= 0 && dates.length < days; offset--) {
+    const d2 = new Date(today);
+    d2.setDate(today.getDate() - offset);
+    if (d2.getDay() !== 0 && d2.getDay() !== 6) dates.push(d2.toISOString().slice(0, 10));
+  }
+  while (dates.length < days) dates.push(dates[dates.length - 1]);
+
+  return { prices, dates, trueRegimes };
+}
+
+// ─── Feature extraction ───────────────────────────────────────────────────────
+function extractFeatures(prices, window) {
+  const n = prices.length;
+  const returns = prices.map((p, i) => i === 0 ? 0 : Math.log(p / prices[i - 1]));
+  const features = [];
+
+  for (let i = window; i < n; i++) {
+    const slice = returns.slice(i - window, i);
+    const mean = slice.reduce((a, b) => a + b, 0) / window;
+    const variance = slice.reduce((a, b) => a + (b - mean) ** 2, 0) / window;
+    const vol = Math.sqrt(variance);
+
+    // Autocorrelation lag-1 (sign of mean-reversion)
+    let ac1 = 0;
+    for (let j = 1; j < slice.length; j++) ac1 += (slice[j] - mean) * (slice[j - 1] - mean);
+    ac1 /= (window - 1) * (variance + 1e-12);
+
+    // Hurst-proxy: ratio of range to std
+    const hi = Math.max(...slice);
+    const lo = Math.min(...slice);
+    const hurst = vol > 0 ? (hi - lo) / vol : 0;
+
+    features.push([mean, vol, ac1, hurst]);
+  }
+
+  return { features, returns, offset: window };
+}
+
+// ─── Gaussian Mixture Model (EM, used as HMM emission approximation) ──────────
+class GaussianMixture {
+  constructor(k) {
+    this.k = k;
+  }
+
+  fit(data, maxIter = 100, tol = 1e-6) {
+    const n = data.length;
+    const d = data[0].length;
+    const k = this.k;
+
+    // K-means++ init
+    const means = this._kmeanspp(data, k);
+    let covs = Array.from({ length: k }, () => this._identity(d, 0.01));
+    let weights = Array(k).fill(1 / k);
+    let prevLL = -Infinity;
+
+    for (let iter = 0; iter < maxIter; iter++) {
+      // E-step
+      const resp = data.map(x => {
+        const probs = means.map((mu, j) => weights[j] * this._gaussian(x, mu, covs[j]));
+        const sum = probs.reduce((a, b) => a + b, 1e-300);
+        return probs.map(p => p / sum);
+      });
+
+      // M-step
+      const Nk = resp.map((_, j) => resp.reduce((s, r) => s + r[j], 0));
+      weights = Nk.map(nj => Math.max(nj / n, 1e-6));
+
+      for (let j = 0; j < k; j++) {
+        const newMu = Array(d).fill(0);
+        for (let i = 0; i < n; i++) {
+          for (let l = 0; l < d; l++) newMu[l] += resp[i][j] * data[i][l];
+        }
+        means[j] = newMu.map(v => v / (Nk[j] + 1e-9));
+
+        const newCov = this._identity(d, 1e-4);
+        for (let i = 0; i < n; i++) {
+          const diff = data[i].map((v, l) => v - means[j][l]);
+          for (let a = 0; a < d; a++) {
+            for (let b = 0; b < d; b++) {
+              newCov[a][b] += resp[i][j] * diff[a] * diff[b];
+            }
+          }
+        }
+        covs[j] = newCov.map(row => row.map(v => v / (Nk[j] + 1e-9)));
+      }
+
+      // Log-likelihood
+      const ll = data.reduce((s, x) => {
+        const mix = means.reduce((sum, mu, j) => sum + weights[j] * this._gaussian(x, mu, covs[j]), 0);
+        return s + Math.log(mix + 1e-300);
+      }, 0);
+      if (Math.abs(ll - prevLL) < tol) break;
+      prevLL = ll;
+    }
+
+    this.means = means;
+    this.covs = covs;
+    this.weights = weights;
+  }
+
+  predict(data) {
+    return data.map(x => {
+      const probs = this.means.map((mu, j) => this.weights[j] * this._gaussian(x, mu, this.covs[j]));
+      return probs.indexOf(Math.max(...probs));
+    });
+  }
+
+  predictProba(data) {
+    return data.map(x => {
+      const probs = this.means.map((mu, j) => this.weights[j] * this._gaussian(x, mu, this.covs[j]));
+      const sum = probs.reduce((a, b) => a + b, 1e-300);
+      return probs.map(p => p / sum);
+    });
+  }
+
+  _gaussian(x, mu, cov) {
+    const d = x.length;
+    const diff = x.map((v, i) => v - mu[i]);
+    // Use diagonal only for speed
+    const diag = cov.map((row, i) => row[i]);
+    const det = diag.reduce((a, b) => a * Math.max(b, 1e-8), 1);
+    const mahal = diff.reduce((s, v, i) => s + (v * v) / Math.max(diag[i], 1e-8), 0);
+    return Math.exp(-0.5 * mahal) / (Math.sqrt(Math.pow(2 * Math.PI, d) * det) + 1e-300);
+  }
+
+  _identity(d, scale) {
+    return Array.from({ length: d }, (_, i) => Array.from({ length: d }, (_, j) => i === j ? scale : 0));
+  }
+
+  _kmeanspp(data, k) {
+    const n = data.length;
+    const centers = [data[Math.floor(Math.random() * n)]];
+    while (centers.length < k) {
+      const dists = data.map(x => Math.min(...centers.map(c => c.reduce((s, v, i) => s + (v - x[i]) ** 2, 0))));
+      const total = dists.reduce((a, b) => a + b, 0);
+      let r = Math.random() * total;
+      for (let i = 0; i < n; i++) {
+        r -= dists[i];
+        if (r <= 0) { centers.push(data[i]); break; }
+      }
+      if (centers.length < k) centers.push(data[Math.floor(Math.random() * n)]);
+    }
+    return centers.map(c => [...c]);
+  }
+}
+
+// ─── Normalise features ───────────────────────────────────────────────────────
+function normalise(features) {
+  const d = features[0].length;
+  const means = Array(d).fill(0);
+  const stds  = Array(d).fill(0);
+  features.forEach(f => f.forEach((v, i) => { means[i] += v; }));
+  means.forEach((_, i) => { means[i] /= features.length; });
+  features.forEach(f => f.forEach((v, i) => { stds[i] += (v - means[i]) ** 2; }));
+  stds.forEach((_, i) => { stds[i] = Math.sqrt(stds[i] / features.length) || 1; });
+  return features.map(f => f.map((v, i) => (v - means[i]) / stds[i]));
+}
+
+// ─── Label assignment (sort regimes by volatility ascending) ─────────────────
+function assignLabels(gmm, k, features) {
+  const rawLabels = gmm.predict(features);
+  // Compute mean volatility (feature[1]) per cluster
+  const volSum = Array(k).fill(0), volCnt = Array(k).fill(0);
+  rawLabels.forEach((l, i) => { volSum[l] += features[i][1]; volCnt[l]++; });
+  const meanVol = volSum.map((s, i) => s / (volCnt[i] || 1));
+
+  // For 3 regimes: assign by vol rank — also check autocorr for mean-rev
+  const acSum  = Array(k).fill(0), acCnt = Array(k).fill(0);
+  const muSum  = Array(k).fill(0);
+  rawLabels.forEach((l, i) => {
+    acSum[l]  += features[i][2];
+    acCnt[l]++;
+    muSum[l]  += features[i][0];
+  });
+  const meanAC = acSum.map((s, i) => s / (acCnt[i] || 1));
+  const meanMu = muSum.map((s, i) => s / (acCnt[i] || 1));
+
+  // Rank clusters
+  const volRank = meanVol.map((v, i) => ({ v, i })).sort((a, b) => a.v - b.v).map(x => x.i);
+
+  let mapping = {};
+  if (k === 2) {
+    mapping[volRank[0]] = 0;  // less vol → trending/mean-rev
+    mapping[volRank[1]] = 2;  // more vol → volatile
+  } else if (k === 3) {
+    // lowest vol: check if trending (pos mu) or mean-rev (neg AC)
+    const lowVolCluster = volRank[0];
+    if (meanMu[lowVolCluster] > 0) { mapping[volRank[0]] = 0; mapping[volRank[1]] = 1; }
+    else                           { mapping[volRank[0]] = 1; mapping[volRank[1]] = 0; }
+    mapping[volRank[2]] = 2;
+  } else {
+    mapping[volRank[0]] = 3;  // quietest
+    mapping[volRank[1]] = 0;  // trending
+    mapping[volRank[2]] = 1;  // mean-rev
+    mapping[volRank[3]] = 2;  // volatile
+  }
+
+  return rawLabels.map(l => mapping[l] !== undefined ? mapping[l] : l);
+}
+
+// ─── Transition matrix ────────────────────────────────────────────────────────
+function buildTransitionMatrix(labels, k) {
+  const matrix = Array.from({ length: k }, () => Array(k).fill(0));
+  for (let i = 1; i < labels.length; i++) matrix[labels[i - 1]][labels[i]]++;
+  matrix.forEach(row => {
+    const s = row.reduce((a, b) => a + b, 0);
+    if (s > 0) row.forEach((_, j) => { row[j] /= s; });
+  });
+  return matrix;
+}
+
+// ─── Chart helpers ────────────────────────────────────────────────────────────
+let charts = {};
+function destroyChart(id) { if (charts[id]) { charts[id].destroy(); delete charts[id]; } }
+
+function rollingVol(returns, w) {
+  return returns.map((_, i) => {
+    if (i < w) return null;
+    const sl = returns.slice(i - w, i);
+    const m = sl.reduce((a, b) => a + b, 0) / w;
+    return Math.sqrt(sl.reduce((a, b) => a + (b - m) ** 2, 0) / w) * Math.sqrt(252);
+  });
+}
+
+// ─── Main analysis ────────────────────────────────────────────────────────────
+function runAnalysis() {
+  const ticker = document.getElementById('ticker').value.trim().toUpperCase() || 'SPY';
+  const periodVal = document.getElementById('period').value;
+  const k = parseInt(document.getElementById('n-regimes').value);
+  const window = parseInt(document.getElementById('window').value);
+
+  const periodDays = { '1y': 252, '2y': 504, '5y': 1260 };
+  const days = periodDays[periodVal] || 504;
+
+  const btn = document.getElementById('run-btn');
+  btn.disabled = true;
+  setStatus('Generating price data…');
+  document.getElementById('error-box').style.display = 'none';
+  document.getElementById('results').style.display = 'none';
+  document.getElementById('placeholder').style.display = 'none';
+
+  setTimeout(() => {
+    try {
+      // 1. Generate simulated data (seed from ticker string)
+      const seed = ticker.split('').reduce((a, c) => a * 31 + c.charCodeAt(0), 1) % 1e9;
+      const { prices, dates } = generatePrices(days, seed);
+
+      setStatus('Extracting features…');
+      const { features, returns, offset } = extractFeatures(prices, window);
+
+      setStatus(`Fitting GMM with ${k} components (EM)…`);
+      const normed = normalise(features);
+      const gmm = new GaussianMixture(k);
+      gmm.fit(normed, 120, 1e-5);
+
+      setStatus('Assigning regime labels…');
+      const labels = assignLabels(gmm, k, normed);
+
+      // Pad labels for full price array
+      const fullLabels = Array(offset).fill(labels[0]).concat(labels);
+
+      const transMatrix = buildTransitionMatrix(labels, k);
+      const currentRegime = labels[labels.length - 1];
+
+      setStatus('Rendering charts…');
+
+      renderAll({ prices, dates, returns, fullLabels, labels, transMatrix, k, currentRegime, ticker, window });
+
+      setStatus(`Done — current regime: ${PALETTE[currentRegime].name}`);
+      document.getElementById('results').style.display = 'block';
+    } catch (e) {
+      showError('Analysis failed: ' + e.message);
+      document.getElementById('placeholder').style.display = 'block';
+    } finally {
+      btn.disabled = false;
+    }
+  }, 60);
+}
+
+function setStatus(msg) { document.getElementById('status-bar').textContent = msg; }
+function showError(msg) {
+  const el = document.getElementById('error-box');
+  el.textContent = msg;
+  el.style.display = 'block';
+}
+
+// ─── Render all visualisations ────────────────────────────────────────────────
+function renderAll({ prices, dates, returns, fullLabels, labels, transMatrix, k, currentRegime, ticker, window: w }) {
+  const activePalette = PALETTE.slice(0, k);
+
+  // Legend
+  const legend = document.getElementById('regime-legend');
+  legend.innerHTML = activePalette.map((p, i) =>
+    `<div class="regime-pill">
+      <div class="dot" style="background:${p.color}"></div>
+      <span>${p.name}</span>
+      ${i === currentRegime ? '<span class="current-tag">Current</span>' : ''}
+    </div>`
+  ).join('');
+
+  // ── Price + regime colouring chart ──────────────────────────────────────────
+  destroyChart('price');
+  const priceCtx = document.getElementById('price-chart').getContext('2d');
+  // Build background colours per point
+  const bgColors = fullLabels.map(l => PALETTE[l]?.color || '#fff');
+
+  charts['price'] = new Chart(priceCtx, {
+    type: 'line',
+    data: {
+      labels: dates,
+      datasets: [
+        {
+          label: ticker + ' Price',
+          data: prices,
+          borderColor: '#f0f6fc',
+          borderWidth: 1.5,
+          pointRadius: 0,
+          tension: 0.2,
+          fill: false,
+          yAxisID: 'y',
+        },
+        {
+          label: 'Regime',
+          data: fullLabels.map(l => l),
+          borderColor: 'transparent',
+          backgroundColor: 'transparent',
+          pointBackgroundColor: bgColors,
+          pointRadius: fullLabels.map(() => 3),
+          pointHoverRadius: 5,
+          showLine: false,
+          yAxisID: 'y2',
+        },
+      ],
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: { labels: { color: '#8b949e', font: { size: 11 } } },
+        tooltip: {
+          callbacks: {
+            label: ctx => {
+              if (ctx.datasetIndex === 0) return ` Price: $${ctx.parsed.y.toFixed(2)}`;
+              return ` Regime: ${PALETTE[ctx.parsed.y]?.name || ctx.parsed.y}`;
+            },
+          },
+        },
+      },
+      scales: {
+        x: {
+          ticks: { color: '#8b949e', maxTicksLimit: 8, font: { size: 10 } },
+          grid: { color: '#21262d' },
+        },
+        y: {
+          position: 'left',
+          ticks: { color: '#8b949e', font: { size: 10 } },
+          grid: { color: '#21262d' },
+          title: { display: true, text: 'Price ($)', color: '#8b949e', font: { size: 10 } },
+        },
+        y2: {
+          position: 'right',
+          min: -0.5, max: k - 0.5,
+          grid: { drawOnChartArea: false },
+          ticks: { color: '#8b949e', font: { size: 10 }, stepSize: 1,
+            callback: v => PALETTE[Math.round(v)]?.name.slice(0, 4) || '' },
+        },
+      },
+    },
+  });
+
+  // ── Return distribution per regime ──────────────────────────────────────────
+  destroyChart('dist');
+  const distCtx = document.getElementById('dist-chart').getContext('2d');
+  // Build histogram bins
+  const bins = 20;
+  const allRet = returns.slice(1);
+  const minR = Math.min(...allRet), maxR = Math.max(...allRet);
+  const binW = (maxR - minR) / bins;
+  const binCenters = Array.from({ length: bins }, (_, i) => ((minR + (i + 0.5) * binW) * 100).toFixed(2) + '%');
+
+  const distDatasets = activePalette.map((p, ri) => {
+    const hist = Array(bins).fill(0);
+    allRet.forEach((r, i) => {
+      if (fullLabels[i + 1] === ri) {
+        const b = Math.min(Math.floor((r - minR) / binW), bins - 1);
+        hist[b]++;
+      }
+    });
+    return { label: p.name, data: hist, backgroundColor: p.bg, borderColor: p.color, borderWidth: 1.5 };
+  });
+
+  charts['dist'] = new Chart(distCtx, {
+    type: 'bar',
+    data: { labels: binCenters, datasets: distDatasets },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { labels: { color: '#8b949e', font: { size: 10 } } } },
+      scales: {
+        x: { ticks: { color: '#8b949e', maxTicksLimit: 6, font: { size: 9 } }, grid: { color: '#21262d' } },
+        y: { ticks: { color: '#8b949e', font: { size: 10 } }, grid: { color: '#21262d' } },
+      },
+    },
+  });
+
+  // ── Rolling volatility ───────────────────────────────────────────────────────
+  destroyChart('vol');
+  const volCtx = document.getElementById('vol-chart').getContext('2d');
+  const rvol = rollingVol(returns, w);
+  const volColors = fullLabels.map(l => PALETTE[l]?.color || '#fff');
+
+  charts['vol'] = new Chart(volCtx, {
+    type: 'line',
+    data: {
+      labels: dates,
+      datasets: [
+        {
+          label: 'Annualised Vol',
+          data: rvol,
+          borderColor: '#f0f6fc',
+          borderWidth: 1,
+          pointRadius: 0,
+          fill: { target: 'origin', above: 'rgba(255,255,255,0.03)' },
+          tension: 0.3,
+        },
+        {
+          label: 'Regime',
+          data: fullLabels.map(l => l),
+          borderColor: 'transparent',
+          backgroundColor: 'transparent',
+          pointBackgroundColor: volColors,
+          pointRadius: fullLabels.map(() => 2),
+          showLine: false,
+          yAxisID: 'y2',
+        },
+      ],
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { ticks: { color: '#8b949e', maxTicksLimit: 6, font: { size: 9 } }, grid: { color: '#21262d' } },
+        y: { ticks: { color: '#8b949e', font: { size: 10 }, callback: v => (v * 100).toFixed(0) + '%' }, grid: { color: '#21262d' } },
+        y2: { position: 'right', min: -0.5, max: k - 0.5, grid: { drawOnChartArea: false },
+              ticks: { display: false } },
+      },
+    },
+  });
+
+  // ── Pie chart ────────────────────────────────────────────────────────────────
+  destroyChart('pie');
+  const pieCtx = document.getElementById('pie-chart').getContext('2d');
+  const counts = Array(k).fill(0);
+  labels.forEach(l => counts[l]++);
+  charts['pie'] = new Chart(pieCtx, {
+    type: 'doughnut',
+    data: {
+      labels: activePalette.map(p => p.name),
+      datasets: [{ data: counts, backgroundColor: activePalette.map(p => p.bg),
+                   borderColor: activePalette.map(p => p.color), borderWidth: 2 }],
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { labels: { color: '#8b949e', font: { size: 11 } } } },
+    },
+  });
+
+  // ── Transition matrix table ──────────────────────────────────────────────────
+  const tmWrap = document.getElementById('trans-matrix-wrap');
+  const header = `<tr><th>From \\ To</th>${activePalette.map(p => `<th>${p.name}</th>`).join('')}</tr>`;
+  const rows = activePalette.map((p, i) =>
+    `<tr><td style="color:${p.color}">${p.name}</td>${transMatrix[i].map(v =>
+      `<td>${(v * 100).toFixed(1)}%</td>`).join('')}</tr>`
+  ).join('');
+  tmWrap.innerHTML = `<table class="trans-matrix"><thead>${header}</thead><tbody>${rows}</tbody></table>`;
+
+  // ── Regime stats cards ───────────────────────────────────────────────────────
+  const statsEl = document.getElementById('regime-stats');
+  statsEl.innerHTML = '';
+  const rvol2 = rollingVol(returns, w);
+  activePalette.forEach((p, ri) => {
+    const idxs = labels.map((l, i) => l === ri ? i : -1).filter(i => i >= 0);
+    const regRet = idxs.map(i => returns[i + 1] || 0);
+    const regVol = idxs.map(i => rvol2[i + 1] || 0).filter(v => v !== null);
+    const avgRet = regRet.reduce((a, b) => a + b, 0) / (regRet.length || 1);
+    const avgVol = regVol.reduce((a, b) => a + b, 0) / (regVol.length || 1);
+    const sharpe = avgVol > 0 ? (avgRet * 252) / (avgVol) : 0;
+    const pct = ((idxs.length / labels.length) * 100).toFixed(1);
+
+    const div = document.createElement('div');
+    div.className = 'stat-card';
+    div.innerHTML = `
+      <h4 style="color:${p.color}">${p.name}</h4>
+      <div class="stat-row"><span>Time in regime</span><span class="val">${pct}%</span></div>
+      <div class="stat-row"><span>Avg daily return</span><span class="val">${(avgRet * 100).toFixed(3)}%</span></div>
+      <div class="stat-row"><span>Avg ann. vol</span><span class="val">${(avgVol * 100).toFixed(1)}%</span></div>
+      <div class="stat-row"><span>Ann. Sharpe proxy</span><span class="val">${sharpe.toFixed(2)}</span></div>
+      <div class="stat-row"><span>Days observed</span><span class="val">${idxs.length}</span></div>
+    `;
+    statsEl.appendChild(div);
+  });
+
+  // ── Strategy grid ────────────────────────────────────────────────────────────
+  const stratEl = document.getElementById('strategy-grid');
+  stratEl.innerHTML = '';
+  for (let ri = 0; ri < k; ri++) {
+    const s = STRATEGIES[ri];
+    const p = PALETTE[ri];
+    const isActive = ri === currentRegime;
+    const div = document.createElement('div');
+    div.className = 'strategy-card' + (isActive ? ' active' : '');
+    div.style.borderLeftColor = p.color;
+    div.style.borderLeftWidth = '3px';
+    div.innerHTML = `
+      ${isActive ? '<span class="current-tag">Active Now</span><br>' : ''}
+      <h5 style="color:${p.color}">${p.name} &rarr; ${s.title}</h5>
+      <p>${s.bullets.map(b => '• ' + b).join('<br>')}</p>
+    `;
+    stratEl.appendChild(div);
+  }
+}
+
+// Init
+document.addEventListener('DOMContentLoaded', () => {
+  document.getElementById('ticker').addEventListener('keydown', e => {
+    if (e.key === 'Enter') runAnalysis();
+  });
+});
+</script>
+</body>
+</html>
